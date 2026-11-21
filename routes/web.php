@@ -9,9 +9,8 @@ Route::get('/', function () {
     return view('welcome');
 });
 
-// Rute Modul 9
-Route::get('/buku', [BukuController::class, 'index']);
-Route::get('/buku/{kode}', [BukuController::class, 'show']);
+// Rute CRUD Buku (Modul 10 - Percobaan 3)
+Route::resource('buku', BukuController::class)->except('show');
 
 // 1. ROUTE GET: Read dengan Pencarian dan Filter
 Route::get('/mahasiswa', function (Request $request) {
