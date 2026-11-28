@@ -4,15 +4,39 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\BukuController;
+use App\Http\Controllers\Auth\LoginController;
 
+/* ------------------------------------------------------------------
+   Halaman utama
+------------------------------------------------------------------ */
 Route::get('/', function () {
     return view('welcome');
 });
 
-// Rute CRUD Buku (Modul 10 - Percobaan 3)
-Route::resource('buku', BukuController::class)->except('show');
+/* ------------------------------------------------------------------
+   ----------   Autentikasi   ----------
+------------------------------------------------------------------ */
+// Form login
+Route::get('/login', [LoginController::class, 'show'])->name('login');
 
-// 1. ROUTE GET: Read dengan Pencarian dan Filter
+// Proses login (validasi & Auth::attempt)
+Route::post('/login', [LoginController::class, 'login'])->name('login.proses');
+
+// Proses logout
+Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
+
+/* ------------------------------------------------------------------
+   ----------   Route yang diproteksi ----------
+------------------------------------------------------------------ */
+Route::middleware('auth')->group(function () {
+    // Resource CRUD buku – tetap menggunakan controller BukuController
+    Route::resource('buku', BukuController::class)->except('show');
+});
+
+/* ------------------------------------------------------------------
+   ----------   Rute Mahasiswa ----------
+------------------------------------------------------------------ */
+// 1. READ dengan pencarian & filter
 Route::get('/mahasiswa', function (Request $request) {
     $kataKunci = trim((string) $request->query('q', ''));
     $programStudiId = $request->query('program_studi_id', '');
@@ -32,8 +56,8 @@ Route::get('/mahasiswa', function (Request $request) {
                       OR m.nama LIKE :kata_kunci_nama 
                       OR m.email LIKE :kata_kunci_email)';
             $nilaiPencarian = '%' . $kataKunci . '%';
-            $parameter['kata_kunci_nim'] = $nilaiPencarian;
-            $parameter['kata_kunci_nama'] = $nilaiPencarian;
+            $parameter['kata_kunci_nim']   = $nilaiPencarian;
+            $parameter['kata_kunci_nama']  = $nilaiPencarian;
             $parameter['kata_kunci_email'] = $nilaiPencarian;
         }
 
@@ -51,21 +75,25 @@ Route::get('/mahasiswa', function (Request $request) {
         $ambilProdi->execute();
         $daftarProgramStudi = $ambilProdi->fetchAll(\PDO::FETCH_ASSOC);
 
-        return view('mahasiswa', compact('daftarMahasiswa', 'daftarProgramStudi', 'kataKunci', 'programStudiId'));
-
+        return view('mahasiswa', compact(
+            'daftarMahasiswa',
+            'daftarProgramStudi',
+            'kataKunci',
+            'programStudiId'
+        ));
     } catch (\Throwable $error) {
         report($error);
         return response('Data tidak dapat dibaca. Periksa koneksi dan query.', 500);
     }
 })->name('mahasiswa.index');
 
-// 2. ROUTE POST: Create Data
+// 2. CREATE (POST)
 Route::post('/mahasiswa', function (Request $request) {
     $data = $request->validate([
-        'nim' => ['required', 'string', 'max:20'],
-        'nama' => ['required', 'string', 'max:100'],
-        'email' => ['required', 'email', 'max:100'],
-        'usia' => ['required', 'integer', 'min:15', 'max:100'],
+        'nim'              => ['required', 'string', 'max:20'],
+        'nama'             => ['required', 'string', 'max:100'],
+        'email'            => ['required', 'email', 'max:100'],
+        'usia'             => ['required', 'integer', 'min:15', 'max:100'],
         'program_studi_id' => ['required', 'integer'],
     ]);
 
@@ -78,17 +106,19 @@ Route::post('/mahasiswa', function (Request $request) {
             return back()->withInput()->with('gagal', 'NIM atau email sudah digunakan.');
         }
 
-        $simpan = $pdo->prepare('INSERT INTO mahasiswa (nim, nama, email, usia, program_studi_id) VALUES (:nim, :nama, :email, :usia, :program_studi_id)');
+        $simpan = $pdo->prepare('INSERT INTO mahasiswa (nim, nama, email, usia, program_studi_id)
+                                 VALUES (:nim, :nama, :email, :usia, :program_studi_id)');
         $simpan->execute($data);
 
-        return redirect()->route('mahasiswa.index')->with('berhasil', 'Data mahasiswa berhasil ditambahkan.');
+        return redirect()->route('mahasiswa.index')
+                         ->with('berhasil', 'Data mahasiswa berhasil ditambahkan.');
     } catch (\Throwable $error) {
         report($error);
         return back()->withInput()->with('gagal', 'Data gagal disimpan. Periksa koneksi dan data.');
     }
 })->name('mahasiswa.store');
 
-// 3. ROUTE GET EDIT: Membuka Form Edit
+// 3. EDIT (GET)
 Route::get('/mahasiswa/{id}/edit', function (int $id) {
     try {
         $pdo = DB::connection()->getPdo();
@@ -96,8 +126,9 @@ Route::get('/mahasiswa/{id}/edit', function (int $id) {
         $ambilMahasiswa->execute(['id' => $id]);
         $mahasiswa = $ambilMahasiswa->fetch(\PDO::FETCH_ASSOC);
 
-        if (!$mahasiswa) {
-            return redirect()->route('mahasiswa.index')->with('gagal', 'Data mahasiswa tidak ditemukan.');
+        if (! $mahasiswa) {
+            return redirect()->route('mahasiswa.index')
+                             ->with('gagal', 'Data mahasiswa tidak ditemukan.');
         }
 
         $ambilProdi = $pdo->prepare('SELECT id, nama_prodi FROM program_studi ORDER BY nama_prodi');
@@ -107,17 +138,18 @@ Route::get('/mahasiswa/{id}/edit', function (int $id) {
         return view('mahasiswa-edit', compact('mahasiswa', 'daftarProgramStudi'));
     } catch (\Throwable $error) {
         report($error);
-        return redirect()->route('mahasiswa.index')->with('gagal', 'Data gagal dibuka untuk diubah.');
+        return redirect()->route('mahasiswa.index')
+                         ->with('gagal', 'Data gagal dibuka untuk diubah.');
     }
 })->name('mahasiswa.edit');
 
-// 4. ROUTE PUT: Memvalidasi dan Menjalankan Update
+// 4. UPDATE (PUT)
 Route::put('/mahasiswa/{id}', function (Request $request, int $id) {
     $data = $request->validate([
-        'nim' => ['required', 'string', 'max:20'],
-        'nama' => ['required', 'string', 'max:100'],
-        'email' => ['required', 'email', 'max:100'],
-        'usia' => ['required', 'integer', 'min:15', 'max:100'],
+        'nim'              => ['required', 'string', 'max:20'],
+        'nama'             => ['required', 'string', 'max:100'],
+        'email'            => ['required', 'email', 'max:100'],
+        'usia'             => ['required', 'integer', 'min:15', 'max:100'],
         'program_studi_id' => ['required', 'integer'],
     ]);
 
@@ -125,33 +157,39 @@ Route::put('/mahasiswa/{id}', function (Request $request, int $id) {
         $pdo = DB::connection()->getPdo();
         $cek = $pdo->prepare('SELECT COUNT(*) FROM mahasiswa WHERE (nim = :nim OR email = :email) AND id <> :id');
         $cek->execute([
-            'nim' => $data['nim'],
+            'nim'   => $data['nim'],
             'email' => $data['email'],
-            'id' => $id,
+            'id'    => $id,
         ]);
 
         if ((int) $cek->fetchColumn() > 0) {
-            return back()->withInput()->with('gagal', 'NIM atau email sudah digunakan mahasiswa lain.');
+            return back()
+                ->withInput()
+                ->with('gagal', 'NIM atau email sudah digunakan mahasiswa lain.');
         }
 
-        $ubah = $pdo->prepare('UPDATE mahasiswa SET nim = :nim, nama = :nama, email = :email, usia = :usia, program_studi_id = :program_studi_id WHERE id = :id');
+        $ubah = $pdo->prepare('UPDATE mahasiswa SET nim = :nim, nama = :nama, email = :email,
+                               usia = :usia, program_studi_id = :program_studi_id WHERE id = :id');
         $ubah->execute([
-            'nim' => $data['nim'],
-            'nama' => $data['nama'],
-            'email' => $data['email'],
-            'usia' => $data['usia'],
+            'nim'              => $data['nim'],
+            'nama'             => $data['nama'],
+            'email'            => $data['email'],
+            'usia'             => $data['usia'],
             'program_studi_id' => $data['program_studi_id'],
-            'id' => $id,
+            'id'               => $id,
         ]);
 
-        return redirect()->route('mahasiswa.index')->with('berhasil', 'Data mahasiswa berhasil diperbarui.');
+        return redirect()->route('mahasiswa.index')
+                         ->with('berhasil', 'Data mahasiswa berhasil diperbarui.');
     } catch (\Throwable $error) {
         report($error);
-        return back()->withInput()->with('gagal', 'Data gagal diperbarui. Periksa koneksi dan data.');
+        return back()
+            ->withInput()
+            ->with('gagal', 'Data gagal diperbarui. Periksa koneksi dan data.');
     }
 })->name('mahasiswa.update');
 
-// 5. ROUTE DELETE: Menghapus Data
+// 5. DELETE
 Route::delete('/mahasiswa/{id}', function (int $id) {
     try {
         $pdo = DB::connection()->getPdo();
@@ -159,12 +197,15 @@ Route::delete('/mahasiswa/{id}', function (int $id) {
         $hapus->execute(['id' => $id]);
 
         if ($hapus->rowCount() === 0) {
-            return redirect()->route('mahasiswa.index')->with('gagal', 'Data mahasiswa tidak ditemukan.');
+            return redirect()->route('mahasiswa.index')
+                             ->with('gagal', 'Data mahasiswa tidak ditemukan.');
         }
 
-        return redirect()->route('mahasiswa.index')->with('berhasil', 'Data mahasiswa berhasil dihapus.');
+        return redirect()->route('mahasiswa.index')
+                         ->with('berhasil', 'Data mahasiswa berhasil dihapus.');
     } catch (\Throwable $error) {
         report($error);
-        return redirect()->route('mahasiswa.index')->with('gagal', 'Data gagal dihapus. Periksa relasi atau koneksi.');
+        return redirect()->route('mahasiswa.index')
+                         ->with('gagal', 'Data gagal dihapus. Periksa relasi atau koneksi.');
     }
 })->name('mahasiswa.destroy');
