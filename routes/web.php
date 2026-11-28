@@ -29,9 +29,17 @@ Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
    ----------   Route yang diproteksi ----------
 ------------------------------------------------------------------ */
 Route::middleware('auth')->group(function () {
-    // Resource CRUD buku – tetap menggunakan controller BukuController
-    Route::resource('buku', BukuController::class)->except('show');
+    // 1. Melihat daftar buku (Bisa diakses Admin dan Pembaca)
+    Route::get('/buku', [BukuController::class, 'index'])->name('buku.index');
+
+    // 2. Operasi Tulis/Ubah/Hapus (Hanya Admin via Gate 'kelola-buku')
+    Route::middleware('can:kelola-buku')->group(function () {
+        Route::resource('buku', BukuController::class)->except(['index', 'show']);
+    });
 });
+
+
+
 
 /* ------------------------------------------------------------------
    ----------   Rute Mahasiswa ----------
