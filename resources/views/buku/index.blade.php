@@ -14,7 +14,22 @@
         <button type="submit">Keluar</button>
     </form>
 
-    {{-- Hanya Admin yang melihat tombol Tambah Buku --}}
+    <form method="GET" action="{{ route('buku.index') }}">
+        <p>Cari judul <input name="cari" value="{{ $cari }}"></p>
+        <p>
+            Kategori
+            <select name="kategori_id">
+                <option value="">Semua</option>
+                @foreach ($kategoris as $kategori)
+                    <option value="{{ $kategori->id }}" @selected((string) $kategoriId === (string) $kategori->id)>
+                        {{ $kategori->nama }}
+                    </option>
+                @endforeach
+            </select>
+        </p>
+        <button type="submit">Terapkan</button>
+    </form>
+
     @can('kelola-buku')
         <p><a href="{{ route('buku.create') }}">Tambah Buku</a></p>
     @endcan
@@ -28,17 +43,15 @@
             <th>Kode</th>
             <th>Judul</th>
             <th>Kategori</th>
-            {{-- Header Aksi hanya muncul untuk Admin --}}
             @can('kelola-buku')
                 <th>Aksi</th>
             @endcan
         </tr>
-        @foreach ($bukus as $buku)
+        @forelse ($bukus as $buku)
             <tr>
                 <td>{{ $buku->kode }}</td>
                 <td>{{ $buku->judul }}</td>
                 <td>{{ $buku->kategori->nama }}</td>
-                {{-- Tombol Ubah dan Hapus hanya muncul untuk Admin --}}
                 @can('kelola-buku')
                     <td>
                         <a href="{{ route('buku.edit', $buku) }}">Ubah</a>
@@ -50,7 +63,11 @@
                     </td>
                 @endcan
             </tr>
-        @endforeach
+        @empty
+            <tr>
+                <td colspan="{{ auth()->user()->can('kelola-buku') ? 4 : 3 }}">Buku tidak ditemukan.</td>
+            </tr>
+        @endforelse
     </table>
 </body>
 </html>
