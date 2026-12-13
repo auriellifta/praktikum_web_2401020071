@@ -100,6 +100,19 @@ class KatalogBukuTest extends TestCase
             ->assertSee('The selected kategori id is invalid.');
     }
 
+    public function test_filter_tidak_valid_tanpa_referer_tetap_redirect_ke_buku_dengan_error(): void
+    {
+        $this->actingAs($this->admin)
+            ->get('/buku?kategori_id=999')
+            ->assertRedirect(route('buku.index'));
+
+        $this->actingAs($this->admin)
+            ->followingRedirects()
+            ->get('/buku?kategori_id=999')
+            ->assertOk()
+            ->assertSee('The selected kategori id is invalid.');
+    }
+
     public function test_pembaca_ditolak_403_saat_akses_create_dan_post_buku(): void
     {
         $this->actingAs($this->pembaca)

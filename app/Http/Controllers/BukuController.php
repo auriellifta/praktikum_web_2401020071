@@ -7,17 +7,23 @@ use App\Models\Kategori;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 
 class BukuController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request): View|RedirectResponse
     {
-        $filter = $request->validate([
+        $validator = Validator::make($request->query(), [
             'cari' => ['nullable', 'string', 'max:100'],
             'kategori_id' => ['nullable', 'integer', 'exists:kategoris,id'],
         ]);
 
+        if ($validator->fails()) {
+            return redirect()->route('buku.index')->withErrors($validator);
+        }
+
+        $filter = $validator->validated();
         $cari = trim((string) ($filter['cari'] ?? ''));
         $kategoriId = $filter['kategori_id'] ?? null;
         $kategoris = Kategori::orderBy('nama')->get();
